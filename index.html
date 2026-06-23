@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคุมสำนวนเสนอผู้พิพากษาออนไลน์</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+    <style>
+        :root {
+            --primary: #1e3a8a;
+            --primary-dark: #1d4ed8;
+            --background: #f1f5f9;
+            --text-main: #334155;
+            --text-sub: #64748b;
+            --white: #ffffff;
+            --yellow: #f59e0b;
+            --green: #10b981;
+            --blue: #3b82f6;
+            --red: #ef4444;
+            --red-bg: #fee2e2;
+            --border: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; font-family: 'ChulaCharasNew', 'Sarabun', sans-serif; margin: 0; padding: 0; }
+        body { background-color: var(--background); color: var(--text-main); line-height: 1.5; padding: 10px; padding-bottom: 30px; }
+        .container { max-width: 1300px; margin: 0 auto; }
+        header { background: var(--primary); color: var(--white); padding: 15px; border-radius: 12px; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: flex; justify-content: space-between; align-items: center; }
+        header h1 { font-size: 20px; font-weight: bold; }
+        header p { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+
+        /* Dashboard */
+        .dashboard { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 15px; }
+        @media (min-width: 768px) { .dashboard { grid-template-columns: repeat(4, 1fr); } }
+        .card { padding: 15px; border-radius: 12px; color: var(--white); font-weight: bold; box-shadow: 0 2px 4px rgba(0,0,0,0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        .card-label { font-size: 12px; opacity: 0.9; margin-bottom: 5px; }
+        .card-value { font-size: 24px; font-weight: bold; }
+        .card.due-near { background-color: var(--red); color: var(--red-bg); }
+        .card.pending { background-color: var(--yellow); color: #fff3c7; }
+        .card.success { background-color: var(--green); color: #d1fae5; }
+        .card.total { background-color: var(--blue); color: #dbeafe; }
+
+        /* Layout */
+        .grid-layout { display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media (min-width: 1024px) { .grid-layout { grid-template-columns: 340px 1fr; } }
+
+        .form-box, .table-box { background: var(--white); padding: 20px; border-radius: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .form-box h3, .table-header-area h3 { color: var(--primary); font-size: 18px; border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 15px; }
+        
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; background: #f9fafb; }
+        
+        button.btn-submit { width: 100%; background: var(--primary); color: var(--white); border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 15px; }
+        button.btn-submit:hover { background: var(--primary-dark); }
+
+        .table-header-area { display: flex; flex-direction: column; gap: 10px; margin-bottom: 15px; border-bottom: 2px solid var(--border); padding-bottom: 12px; }
+        @media (min-width: 768px) { .table-header-area { flex-direction: row; justify-content: space-between; align-items: center; } }
+        .table-header-area h3 { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .filter-group select { padding: 8px 12px; border: 2px solid var(--primary); border-radius: 8px; font-size: 14px; font-weight: bold; color: var(--primary); background: #f8fafc; }
+
+        /* Responsive Table & Cards */
+        .mobile-table-list { display: grid; grid-template-columns: 1fr; gap: 15px; }
+        @media (min-width: 768px) { .mobile-table-list { display: none; } }
+        .desktop-table-area { display: none; overflow-x: auto; }
+        @media (min-width: 768px) { .desktop-table-area { display: block; } }
+
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; min-width: 800px; }
+        th, td { padding: 12px 10px; border-bottom: 1px solid var(--border); }
+        th { background-color: #f8fafc; color: var(--text-sub); font-size: 12px; }
+        
+        .case-card { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 15px; }
+        .case-card.near-due { border: 2px solid var(--red); background-color: var(--red-bg); }
+        .case-card-header { display: flex; justify-content: space-between; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+        .case-number { font-weight: bold; color: var(--primary); font-size: 16px; }
+        .case-card-body { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 13px; }
+        .case-card-actions { grid-column: span 2; margin-top: 15px; display: flex; gap: 8px; }
+
+        .badge { padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: bold; }
+        .badge.waiting { background: #fef3c7; color: #d97706; }
+        .badge.done { background: #d1fae5; color: #059669; }
+        
+        .btn-action { padding: 6px 12px; border: none; border-radius: 6px; font-size: 12px; cursor: pointer; font-weight: bold; }
+        .btn-update { background: var(--green); color: var(--white); }
+        .btn-delete { background: var(--red); color: var(--white); }
+        .alert-icon { color: var(--red); font-size: 16px; margin-right: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>🏛️ ระบบคุมสำนวนหน้าบัลลังก์ (ONLINE)</h1>
+            <p>เชื่อมโยงข้อมูลแบบ Real-time ทุกอุปกรณ์</p>
+        </div>
+        <div style="font-size: 12px; text-align: right;">
+            <div id="current-date-thai">-- / -- / --</div>
+            <p style="color: #6ee7b7;">● คลาวด์ทำงานปกติ</p>
+        </div>
+    </header>
+
+    <div class="dashboard">
+        <div class="card due-near"><span class="card-label">🔔 ใกล้ครบรอบ</span><span class="card-value" id="count-due-near">0</span></div>
+        <div class="card pending"><span class="card-label">🟡 อยู่ที่ท่าน</span><span class="card-value" id="count-waiting">0</span></div>
+        <div class="card success"><span class="card-label">🟢 ท่านสั่งแล้ว</span><span class="card-value" id="count-done">0</span></div>
+        <div class="card total"><span class="card-label">📋 ทั้งหมด</span><span class="card-value" id="count-total">0</span></div>
+    </div>
+
+    <div class="grid-layout">
+        <div class="form-box">
+            <h3>📝 บันทึกเสนอสำนวนใหม่</h3>
+            <form id="case-form">
+                <div class="form-group"><label>เลขคดีดำ/แดง</label><input type="text" id="case-number" placeholder="เช่น อ.123/2569" required></div>
+                <div class="form-group"><label>เรื่องที่เสนอ</label><input type="text" id="case-title" placeholder="เช่น คำร้องขอปล่อยตัวชั่วคราว" required></div>
+                <div class="form-group">
+                    <label>เสนอท่านผู้พิพากษา</label>
+                    <select id="judge-name" required>
+                        <option value="">-- เลือกผู้พิพากษา --</option>
+                        <option value="นายพยัตพงศ์ โมฆรัตน์">1. นายพยัตพงศ์ โมฆรัตน์</option>
+                        <option value="นายศิริวัฒน์ คำสิงห์นอก">2. นายศิริวัฒน์ คำสิงห์นอก</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>วันครบรอบของสำนวน</label><input type="date" id="due-date"></div>
+                <button type="submit" class="btn-submit">💾 บันทึกข้อมูลขึ้นคลาวด์</button>
+            </form>
+        </div>
+
+        <div class="table-box">
+            <div class="table-header-area">
+                <h3>📋 รายการสำนวนในระบบ</h3>
+                <div class="filter-group">
+                    <select id="filter-judge" onchange="renderDisplay()">
+                        <option value="all">🔍 แสดงผลของทุกคน</option>
+                        <option value="นายพยัตพงศ์ โมฆรัตน์">1. นายพยัตพงศ์ โมฆรัตน์</option>
+                        <option value="นายศิริวัฒน์ คำสิงห์นอก">2. นายศิริวัฒน์ คำสิงห์นอก</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="desktop-table-area">
+                <table>
+                    <thead>
+                        <tr><th>เลขคดี</th><th>เรื่องที่เสนอ</th><th>ผู้พิพากษา</th><th>วันที่เสนอ</th><th style="color: #dc2626;">วันครบรอบ</th><th>สถานะ</th><th>จัดการ</th></tr>
+                    </thead>
+                    <tbody id="case-table-body"></tbody>
+                </table>
+            </div>
+            <div class="mobile-table-list" id="case-mobile-body"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // การตั้งค่า Firebase ผูกกับฐานข้อมูลโครงการ bool099 ของพี่เรียบร้อยแล้ว
+    const firebaseConfig = {
+        apiKey: "AIzaSyA_WxylxqvfsnKwY2D8sHR36ZYdbswDAyI",
+        authDomain: "bool099.firebaseapp.com",
+        projectId: "bool099",
+        storageBucket: "bool099.firebasestorage.app",
+        messagingSenderId: "319547418761",
+        appId: "1:319547418761:web:f98c780a2231dc7e187e58",
+        measurementId: "G-31PNWSH5G4"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database().ref('court_cases');
+
+    let globalCaseList = [];
+    const caseForm = document.getElementById('case-form');
+
+    function formatDateThai(dateString) {
+        if (!dateString) return '-';
+        return new Date(dateString).toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit' });
+    }
+
+    function checkDueStatus(dueDateString) {
+        if (!dueDateString) return null;
+        const now = new Date(); now.setHours(0,0,0,0);
+        const dueDate = new Date(dueDateString); dueDate.setHours(0,0,0,0);
+        const diffDays = Math.ceil((dueDate - now) / (1000 * 60 * 60 * 24));
+        return { near: diffDays <= 1 }; 
+    }
+
+    caseForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        const now = new Date();
+        const thDateTime = now.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + 
+                           now.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.';
+
+        const newCase = {
+            number: document.getElementById('case-number').value,
+            title: document.getElementById('case-title').value,
+            judge: document.getElementById('judge-name').value,
+            dateThai: thDateTime,
+            dueDate: document.getElementById('due-date').value,
+            status: 'waiting',
+            timestamp: Date.now()
+        };
+
+        db.push(newCase);
+        caseForm.reset();
+    });
+
+    function updateStatus(key) {
+        firebase.database().ref('court_cases/' + key).update({ status: 'done' });
+    }
+
+    function deleteCase(key) {
+        if(confirm('⚠ ยืนยันการลบข้อมูลสำนวนนี้จากระบบออนไลน์?')) {
+            firebase.database().ref('court_cases/' + key).remove();
+        }
+    }
+
+    db.on('value', function(snapshot) {
+        globalCaseList = [];
+        snapshot.forEach(childSnapshot => {
+            globalCaseList.push({
+                key: childSnapshot.key,
+                ...childSnapshot.val()
+            });
+        });
+        renderDisplay();
+    });
+
+    function renderDisplay() {
+        const tableBody = document.getElementById('case-table-body');
+        const mobileBody = document.getElementById('case-mobile-body');
+        tableBody.innerHTML = ''; mobileBody.innerHTML = '';
+        
+        let waiting = 0, done = 0, dueNearTotal = 0;
+        const selectedJudge = document.getElementById('filter-judge').value;
+        
+        const sortedList = globalCaseList.sort((a,b) => b.timestamp - a.timestamp);
+
+        sortedList.forEach(c => {
+            if (c.status === 'waiting') waiting++;
+            if (c.status === 'done') done++;
+            
+            const dueStatus = checkDueStatus(c.dueDate);
+            const isNearDue = (c.status === 'waiting' && dueStatus && dueStatus.near);
+            if (isNearDue) dueNearTotal++;
+
+            if (selectedJudge !== 'all' && c.judge !== selectedJudge) return;
+
+            // Desktop Table View
+            const tr = document.createElement('tr');
+            if (isNearDue) tr.style.color = 'var(--red)';
+            tr.innerHTML = `
+                <td style="font-weight:bold;">${isNearDue ? '🔔' : ''} ${c.number}</td>
+                <td>${c.title}</td><td>${c.judge}</td><td>${c.dateThai}</td>
+                <td style="font-weight:bold; color:${isNearDue ? 'var(--red)':'#000'};">${formatDateThai(c.dueDate)}</td>
+                <td><span class="badge ${c.status === 'waiting' ? 'waiting':'done'}">${c.status === 'waiting' ? '🟡 อยู่ที่ท่าน':'🟢 ท่านสั่งแล้ว'}</span></td>
+                <td>
+                    ${c.status === 'waiting' ? `<button class="btn-action btn-update" onclick="updateStatus('${c.key}')">✔ ใช่</button>`:''}
+                    <button class="btn-action btn-delete" onclick="deleteCase('${c.key}')">ลบ</button>
+                </td>
+            `;
+            tableBody.appendChild(tr);
+
+            // Mobile Card View
+            const card = document.createElement('div');
+            card.className = `case-card ${isNearDue ? 'near-due':''}`;
+            card.innerHTML = `
+                <div class="case-card-header">
+                    <div class="case-number">${isNearDue ? '🔔' : ''} ${c.number}</div>
+                    <span class="badge ${c.status === 'waiting' ? 'waiting':'done'}">${c.status === 'waiting' ? 'อยู่ที่ท่าน':'ท่านสั่งแล้ว'}</span>
+                </div>
+                <div class="case-card-body">
+                    <div style="grid-column:span 2;"><b>เรื่อง:</b> ${c.title}</div>
+                    <div><b>ท่าน:</b> ${c.judge.split(' ')[1]}</div><div><b>เสนอเมื่อ:</b> <span style="font-size:11px">${c.dateThai}</span></div>
+                    <div style="grid-column:span 2; background:${isNearDue ? '#fee2e2':'#f1f5f9'}; padding:6px; border-radius:6px; display:flex; justify-content:space-between;">
+                        <span style="color:${isNearDue ? 'var(--red)':'#64748b'}; font-weight:bold;">วันครบรอบ:</span>
+                        <span style="color:${isNearDue ? 'var(--red)':'#1e293b'}; font-weight:bold;">${formatDateThai(c.dueDate)}</span>
+                    </div>
+                    <div class="case-card-actions">
+                        ${c.status === 'waiting' ? `<button class="btn-action btn-update" style="flex:2; padding:10px;" onclick="updateStatus('${c.key}')">✔ ท่านสั่งการแล้ว</button>`:''}
+                        <button class="btn-action btn-delete" style="flex:1;" onclick="deleteCase('${c.key}')">ลบ</button>
+                    </div>
+                </div>
+            `;
+            mobileBody.appendChild(card);
+        });
+
+        document.getElementById('count-due-near').innerText = dueNearTotal;
+        document.getElementById('count-waiting').innerText = waiting;
+        document.getElementById('count-done').innerText = done;
+        document.getElementById('count-total').innerText = globalCaseList.length;
+    }
+
+    document.getElementById('current-date-thai').innerText = "วันนี้: " + new Date().toLocaleDateString('th-TH', {day:'2-digit', month:'2-digit', year:'2-digit'});
+</script>
+</body>
+</html>
